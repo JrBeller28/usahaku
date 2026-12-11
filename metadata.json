@@ -1,0 +1,6 @@
+{
+  "name": "Simulator Pasangan Muda",
+  "description": "Kisah perjuangan Prasetyo dan Putri dari kontrakan petak di Tangerang menuju rumah impian dan Ketua RW panutan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

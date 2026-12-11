@@ -1,0 +1,564 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Core Reusable Primitives
+    // ---------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isNum(val) {
+      return (val is int || val is float) && val == val;
+    }
+
+    function isValidStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidTimestampEpoch(val) {
+      return isNum(val) && val >= 946684800000 && val <= 4102444800000;
+    }
+
+    function isValidPaymentMethod(val) {
+      return val in ['TUNAI', 'QRIS', 'TRANSFER', 'EWALLET'];
+    }
+
+    function isValidPurchaseUnit(val) {
+      return val in ['KG', 'GRAM', 'LITER', 'ML', 'PCS', 'LUSIN', 'PACK', 'BOX'];
+    }
+
+    function isValidBaseUnit(val) {
+      return val in ['GRAM', 'ML', 'PCS', 'PACK', 'BOX'];
+    }
+
+    function isValidExpenseCategory(val) {
+      return val in ['SEWA', 'UTILITAS', 'GAJI', 'PEMASARAN', 'KEMASAN', 'TRANSPORTASI', 'LAINNYA'];
+    }
+
+    function isValidThemeMode(val) {
+      return val in ['SYSTEM', 'LIGHT', 'DARK'];
+    }
+
+    function isValidRecipeItem(item) {
+      return item is map
+        && item.keys().hasAll(['ingredientId', 'ingredientName', 'qty', 'unit', 'lineCost'])
+        && item.keys().hasOnly(['ingredientId', 'ingredientName', 'qty', 'unit', 'lineCost'])
+        && isValidId(item.ingredientId)
+        && isValidStr(item.ingredientName, 1, 80)
+        && isNum(item.qty) && item.qty > 0 && item.qty <= 100000000
+        && isValidPurchaseUnit(item.unit)
+        && isNum(item.lineCost) && item.lineCost >= 0 && item.lineCost <= 10000000000;
+    }
+
+    function isValidSaleItem(item) {
+      return item is map
+        && item.keys().hasAll([
+          'productId',
+          'productName',
+          'unitLabel',
+          'qty',
+          'unitPrice',
+          'unitHppSnapshot',
+          'lineSubtotal',
+          'lineHppTotal',
+          'lineProfit'
+        ])
+        && item.keys().hasOnly([
+          'productId',
+          'productName',
+          'unitLabel',
+          'qty',
+          'unitPrice',
+          'unitHppSnapshot',
+          'lineSubtotal',
+          'lineHppTotal',
+          'lineProfit'
+        ])
+        && isValidId(item.productId)
+        && isValidStr(item.productName, 1, 80)
+        && isValidStr(item.unitLabel, 1, 24)
+        && isNum(item.qty) && item.qty >= 1 && item.qty <= 1000000
+        && isNum(item.unitPrice) && item.unitPrice >= 0 && item.unitPrice <= 10000000000
+        && isNum(item.unitHppSnapshot) && item.unitHppSnapshot >= 0 && item.unitHppSnapshot <= 10000000000
+        && isNum(item.lineSubtotal) && item.lineSubtotal >= 0 && item.lineSubtotal <= 100000000000
+        && isNum(item.lineHppTotal) && item.lineHppTotal >= 0 && item.lineHppTotal <= 100000000000
+        && isNum(item.lineProfit) && item.lineProfit >= -100000000000 && item.lineProfit <= 100000000000;
+    }
+
+    // ---------------------------------------------------------
+    // Standalone Entity Validation Blueprints (create + update)
+    // ---------------------------------------------------------
+    function isValidStoreProfile(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'businessName',
+          'defaultMarginPercent',
+          'themeMode',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'businessName',
+          'defaultMarginPercent',
+          'themeMode',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidStr(data.businessName, 1, 80)
+        && isNum(data.defaultMarginPercent) && data.defaultMarginPercent >= 0 && data.defaultMarginPercent <= 95
+        && isValidThemeMode(data.themeMode)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidIngredient(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'name',
+          'category',
+          'supplier',
+          'purchasePrice',
+          'packageQty',
+          'purchaseUnit',
+          'baseUnit',
+          'costPerBaseUnit',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'name',
+          'category',
+          'supplier',
+          'purchasePrice',
+          'packageQty',
+          'purchaseUnit',
+          'baseUnit',
+          'costPerBaseUnit',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidStr(data.name, 1, 80)
+        && isValidStr(data.category, 0, 40)
+        && isValidStr(data.supplier, 0, 80)
+        && isNum(data.purchasePrice) && data.purchasePrice > 0 && data.purchasePrice <= 10000000000
+        && isNum(data.packageQty) && data.packageQty > 0 && data.packageQty <= 100000000
+        && isValidPurchaseUnit(data.purchaseUnit)
+        && isValidBaseUnit(data.baseUnit)
+        && isNum(data.costPerBaseUnit) && data.costPerBaseUnit >= 0 && data.costPerBaseUnit <= 10000000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'name',
+          'category',
+          'sku',
+          'mode',
+          'unitLabel',
+          'isActive',
+          'recipeItems',
+          'packagingCost',
+          'packagingPerBatch',
+          'laborCost',
+          'overheadCost',
+          'wastePercent',
+          'batchYield',
+          'resellPurchasePrice',
+          'resellPackQty',
+          'resellShippingCost',
+          'resellAdminCost',
+          'resellDiscount',
+          'hppPerUnit',
+          'sellingPrice',
+          'commissionPercent',
+          'profitPerUnit',
+          'marginPercent',
+          'markupPercent',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'name',
+          'category',
+          'sku',
+          'mode',
+          'unitLabel',
+          'isActive',
+          'recipeItems',
+          'packagingCost',
+          'packagingPerBatch',
+          'laborCost',
+          'overheadCost',
+          'wastePercent',
+          'batchYield',
+          'resellPurchasePrice',
+          'resellPackQty',
+          'resellShippingCost',
+          'resellAdminCost',
+          'resellDiscount',
+          'hppPerUnit',
+          'sellingPrice',
+          'commissionPercent',
+          'profitPerUnit',
+          'marginPercent',
+          'markupPercent',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidStr(data.name, 1, 80)
+        && isValidStr(data.category, 0, 40)
+        && isValidStr(data.sku, 0, 32)
+        && data.mode in ['RECIPE', 'RESELL']
+        && isValidStr(data.unitLabel, 1, 24)
+        && data.isActive is bool
+        && data.recipeItems is list
+        && data.recipeItems.size() <= 50
+        && (data.recipeItems.size() == 0 || isValidRecipeItem(data.recipeItems[0]))
+        && isNum(data.packagingCost) && data.packagingCost >= 0 && data.packagingCost <= 1000000000
+        && data.packagingPerBatch is bool
+        && isNum(data.laborCost) && data.laborCost >= 0 && data.laborCost <= 1000000000
+        && isNum(data.overheadCost) && data.overheadCost >= 0 && data.overheadCost <= 1000000000
+        && isNum(data.wastePercent) && data.wastePercent >= 0 && data.wastePercent <= 95
+        && isNum(data.batchYield) && data.batchYield > 0 && data.batchYield <= 1000000
+        && isNum(data.resellPurchasePrice) && data.resellPurchasePrice >= 0 && data.resellPurchasePrice <= 10000000000
+        && isNum(data.resellPackQty) && data.resellPackQty > 0 && data.resellPackQty <= 1000000
+        && isNum(data.resellShippingCost) && data.resellShippingCost >= 0 && data.resellShippingCost <= 1000000000
+        && isNum(data.resellAdminCost) && data.resellAdminCost >= 0 && data.resellAdminCost <= 1000000000
+        && isNum(data.resellDiscount) && data.resellDiscount >= 0 && data.resellDiscount <= 10000000000
+        && isNum(data.hppPerUnit) && data.hppPerUnit >= 0 && data.hppPerUnit <= 10000000000
+        && isNum(data.sellingPrice) && data.sellingPrice >= 0 && data.sellingPrice <= 10000000000
+        && isNum(data.commissionPercent) && data.commissionPercent >= 0 && data.commissionPercent <= 95
+        && isNum(data.profitPerUnit) && data.profitPerUnit >= -10000000000 && data.profitPerUnit <= 10000000000
+        && isNum(data.marginPercent) && data.marginPercent >= -10000 && data.marginPercent <= 100
+        && isNum(data.markupPercent) && data.markupPercent >= -100 && data.markupPercent <= 1000000
+        && isValidStr(data.notes, 0, 300)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSaleTransaction(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'transactionDate',
+          'items',
+          'subtotal',
+          'discount',
+          'totalAmount',
+          'totalHpp',
+          'grossProfit',
+          'paymentMethod',
+          'notes',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'transactionDate',
+          'items',
+          'subtotal',
+          'discount',
+          'totalAmount',
+          'totalHpp',
+          'grossProfit',
+          'paymentMethod',
+          'notes',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidTimestampEpoch(data.transactionDate)
+        && data.items is list
+        && data.items.size() >= 1
+        && data.items.size() <= 50
+        && isValidSaleItem(data.items[0])
+        && isNum(data.subtotal) && data.subtotal >= 0 && data.subtotal <= 100000000000
+        && isNum(data.discount) && data.discount >= 0 && data.discount <= data.subtotal
+        && isNum(data.totalAmount) && data.totalAmount >= 0 && data.totalAmount <= data.subtotal
+        && data.totalAmount >= (data.subtotal - data.discount - 1)
+        && data.totalAmount <= (data.subtotal - data.discount + 1)
+        && isNum(data.totalHpp) && data.totalHpp >= 0 && data.totalHpp <= 100000000000
+        && isNum(data.grossProfit)
+        && data.grossProfit >= (data.totalAmount - data.totalHpp - 1)
+        && data.grossProfit <= (data.totalAmount - data.totalHpp + 1)
+        && isValidPaymentMethod(data.paymentMethod)
+        && isValidStr(data.notes, 0, 300)
+        && data.status == 'COMPLETED'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExpenseTransaction(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'transactionDate',
+          'category',
+          'description',
+          'amount',
+          'paymentMethod',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'transactionDate',
+          'category',
+          'description',
+          'amount',
+          'paymentMethod',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidTimestampEpoch(data.transactionDate)
+        && isValidExpenseCategory(data.category)
+        && isValidStr(data.description, 1, 120)
+        && isNum(data.amount) && data.amount > 0 && data.amount <= 100000000000
+        && isValidPaymentMethod(data.paymentMethod)
+        && isValidStr(data.notes, 0, 300)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Action-Based Update Helpers
+    // ---------------------------------------------------------
+    function immutableMetaPreserved() {
+      return incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+    }
+
+    // ---------------------------------------------------------
+    // Collection Rules (Per-User Isolated Subtrees)
+    // ---------------------------------------------------------
+    match /users/{userId} {
+      allow read, write: if false;
+
+      match /profile/{profileId} {
+        allow get: if isVerifiedOwner(userId) && profileId == 'store';
+        allow list: if false;
+        allow create: if isVerifiedOwner(userId)
+          && profileId == 'store'
+          && isValidStoreProfile(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && profileId == 'store'
+          && isValidStoreProfile(incoming(), userId)
+          && immutableMetaPreserved()
+          && (
+            // Action: Update store settings
+            incoming().diff(existing()).affectedKeys().hasOnly(['businessName', 'defaultMarginPercent', 'themeMode', 'updatedAt'])
+            // Action: Update theme mode only
+            || incoming().diff(existing()).affectedKeys().hasOnly(['themeMode', 'updatedAt'])
+          );
+        allow delete: if false;
+      }
+
+      match /ingredients/{ingredientId} {
+        allow get: if isVerifiedOwner(userId)
+          && isValidId(ingredientId)
+          && existing().ownerId == request.auth.uid;
+        allow list: if isVerifiedOwner(userId)
+          && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(ingredientId)
+          && isValidIngredient(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(ingredientId)
+          && existing().ownerId == request.auth.uid
+          && isValidIngredient(incoming(), userId)
+          && immutableMetaPreserved()
+          && (
+            // Action: Edit ingredient details & pricing
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name',
+              'category',
+              'supplier',
+              'purchasePrice',
+              'packageQty',
+              'purchaseUnit',
+              'baseUnit',
+              'costPerBaseUnit',
+              'updatedAt'
+            ])
+            // Action: Price-only refresh
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'purchasePrice',
+              'costPerBaseUnit',
+              'updatedAt'
+            ])
+          );
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(ingredientId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      match /products/{productId} {
+        allow get: if isVerifiedOwner(userId)
+          && isValidId(productId)
+          && existing().ownerId == request.auth.uid;
+        allow list: if isVerifiedOwner(userId)
+          && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(productId)
+          && isValidProduct(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(productId)
+          && existing().ownerId == request.auth.uid
+          && isValidProduct(incoming(), userId)
+          && immutableMetaPreserved()
+          && (
+            // Action: Full product & HPP edit
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name',
+              'category',
+              'sku',
+              'mode',
+              'unitLabel',
+              'isActive',
+              'recipeItems',
+              'packagingCost',
+              'packagingPerBatch',
+              'laborCost',
+              'overheadCost',
+              'wastePercent',
+              'batchYield',
+              'resellPurchasePrice',
+              'resellPackQty',
+              'resellShippingCost',
+              'resellAdminCost',
+              'resellDiscount',
+              'hppPerUnit',
+              'sellingPrice',
+              'commissionPercent',
+              'profitPerUnit',
+              'marginPercent',
+              'markupPercent',
+              'notes',
+              'updatedAt'
+            ])
+            // Action: Atomic batch recalculation triggered by ingredient price change
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'recipeItems',
+              'hppPerUnit',
+              'profitPerUnit',
+              'marginPercent',
+              'markupPercent',
+              'updatedAt'
+            ])
+            // Action: Toggle active catalog visibility
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'isActive',
+              'updatedAt'
+            ])
+          );
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(productId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      match /sales/{saleId} {
+        allow get: if isVerifiedOwner(userId)
+          && isValidId(saleId)
+          && existing().ownerId == request.auth.uid;
+        allow list: if isVerifiedOwner(userId)
+          && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(saleId)
+          && isValidSaleTransaction(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        // Terminal state COMPLETED locks historical unitHppSnapshot permanently
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(saleId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      match /expenses/{expenseId} {
+        allow get: if isVerifiedOwner(userId)
+          && isValidId(expenseId)
+          && existing().ownerId == request.auth.uid;
+        allow list: if isVerifiedOwner(userId)
+          && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(expenseId)
+          && isValidExpenseTransaction(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(expenseId)
+          && existing().ownerId == request.auth.uid
+          && isValidExpenseTransaction(incoming(), userId)
+          && immutableMetaPreserved()
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'transactionDate',
+            'category',
+            'description',
+            'amount',
+            'paymentMethod',
+            'notes',
+            'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(expenseId)
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

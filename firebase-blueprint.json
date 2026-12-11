@@ -1,0 +1,463 @@
+{
+  "entities": {
+    "StoreProfile": {
+      "title": "StoreProfile",
+      "description": "Pengaturan profil toko, target margin default, dan preferensi tema per akun pengguna.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID pemilik akun Firebase Auth."
+        },
+        "businessName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Nama usaha yang tampil di dashboard dan header ekspor Excel."
+        },
+        "defaultMarginPercent": {
+          "type": "number",
+          "description": "Target margin keuntungan default (0 hingga 95 persen)."
+        },
+        "themeMode": {
+          "type": "string",
+          "enum": ["SYSTEM", "LIGHT", "DARK"],
+          "description": "Preferensi tema tampilan aplikasi."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp server saat profil pertama kali dibuat."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp server saat profil terakhir diperbarui."
+        }
+      },
+      "required": [
+        "ownerId",
+        "businessName",
+        "defaultMarginPercent",
+        "themeMode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Ingredient": {
+      "title": "Ingredient",
+      "description": "Master bahan baku untuk kalkulator HPP mode resep.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID pemilik bahan baku."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Nama bahan baku."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40,
+          "description": "Kategori opsional bahan baku."
+        },
+        "supplier": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80,
+          "description": "Nama pemasok opsional."
+        },
+        "purchasePrice": {
+          "type": "number",
+          "description": "Harga beli per kemasan (> 0)."
+        },
+        "packageQty": {
+          "type": "number",
+          "description": "Jumlah isi kemasan pembelian (> 0)."
+        },
+        "purchaseUnit": {
+          "type": "string",
+          "enum": ["KG", "GRAM", "LITER", "ML", "PCS", "LUSIN", "PACK", "BOX"],
+          "description": "Satuan pembelian kemasan."
+        },
+        "baseUnit": {
+          "type": "string",
+          "enum": ["GRAM", "ML", "PCS", "PACK", "BOX"],
+          "description": "Satuan dasar terkecil hasil konversi."
+        },
+        "costPerBaseUnit": {
+          "type": "number",
+          "description": "Biaya per satu satuan dasar."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp server saat bahan dibuat."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp server saat bahan diperbarui."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "category",
+        "supplier",
+        "purchasePrice",
+        "packageQty",
+        "purchaseUnit",
+        "baseUnit",
+        "costPerBaseUnit",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Katalog produk bisnis dengan perhitungan HPP mode resep atau beli-jual.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID pemilik produk."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Nama produk."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40,
+          "description": "Kategori produk opsional."
+        },
+        "sku": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 32,
+          "description": "Kode SKU opsional."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["RECIPE", "RESELL"],
+          "description": "Mode kalkulasi HPP produk."
+        },
+        "unitLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "Label satuan jual produk (mis. pcs, cup, porsi)."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Menandakan produk aktif tampil di pilihan transaksi penjualan."
+        },
+        "recipeItems": {
+          "type": "array",
+          "description": "Daftar komposisi bahan untuk mode RECIPE (maksimal 50 item)."
+        },
+        "packagingCost": {
+          "type": "number",
+          "description": "Biaya kemasan dalam Rupiah."
+        },
+        "packagingPerBatch": {
+          "type": "boolean",
+          "description": "True jika biaya kemasan dihitung per batch, false jika per unit."
+        },
+        "laborCost": {
+          "type": "number",
+          "description": "Biaya tenaga kerja langsung (BTKL) per batch."
+        },
+        "overheadCost": {
+          "type": "number",
+          "description": "Biaya overhead produksi (gas, listrik, air) per batch."
+        },
+        "wastePercent": {
+          "type": "number",
+          "description": "Persentase susut atau waste produksi (0 hingga 95)."
+        },
+        "batchYield": {
+          "type": "number",
+          "description": "Jumlah unit hasil produksi per batch (> 0)."
+        },
+        "resellPurchasePrice": {
+          "type": "number",
+          "description": "Harga kulakan/beli untuk mode RESELL."
+        },
+        "resellPackQty": {
+          "type": "number",
+          "description": "Jumlah isi per pack/dus untuk mode RESELL (> 0)."
+        },
+        "resellShippingCost": {
+          "type": "number",
+          "description": "Biaya ongkir masuk per pembelian."
+        },
+        "resellAdminCost": {
+          "type": "number",
+          "description": "Biaya admin/pajak pembelian."
+        },
+        "resellDiscount": {
+          "type": "number",
+          "description": "Potongan harga/diskon pembelian."
+        },
+        "hppPerUnit": {
+          "type": "number",
+          "description": "Hasil kalkulasi HPP final per unit."
+        },
+        "sellingPrice": {
+          "type": "number",
+          "description": "Harga jual per unit sebelum komisi marketplace."
+        },
+        "commissionPercent": {
+          "type": "number",
+          "description": "Persentase komisi marketplace atau promo opsional (0 hingga 95)."
+        },
+        "profitPerUnit": {
+          "type": "number",
+          "description": "Laba bersih per unit setelah HPP dan komisi."
+        },
+        "marginPercent": {
+          "type": "number",
+          "description": "Persentase margin laba terhadap harga jual."
+        },
+        "markupPercent": {
+          "type": "number",
+          "description": "Persentase markup laba terhadap HPP."
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Catatan produk opsional."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp server saat produk dibuat."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp server saat produk terakhir diperbarui."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "category",
+        "sku",
+        "mode",
+        "unitLabel",
+        "isActive",
+        "recipeItems",
+        "packagingCost",
+        "packagingPerBatch",
+        "laborCost",
+        "overheadCost",
+        "wastePercent",
+        "batchYield",
+        "resellPurchasePrice",
+        "resellPackQty",
+        "resellShippingCost",
+        "resellAdminCost",
+        "resellDiscount",
+        "hppPerUnit",
+        "sellingPrice",
+        "commissionPercent",
+        "profitPerUnit",
+        "marginPercent",
+        "markupPercent",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SaleTransaction": {
+      "title": "SaleTransaction",
+      "description": "Catatan transaksi penjualan yang mengunci snapshot unitHppSnapshot saat disimpan.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID pemilik transaksi penjualan."
+        },
+        "transactionDate": {
+          "type": "number",
+          "description": "Tanggal transaksi dalam epoch milidetik."
+        },
+        "items": {
+          "type": "array",
+          "description": "Daftar item produk terjual beserta snapshot harga dan HPP (1 hingga 50 item)."
+        },
+        "subtotal": {
+          "type": "number",
+          "description": "Total penjualan kotor sebelum diskon."
+        },
+        "discount": {
+          "type": "number",
+          "description": "Diskon transaksi dalam Rupiah (0 hingga subtotal)."
+        },
+        "totalAmount": {
+          "type": "number",
+          "description": "Total bayar bersih setelah diskon."
+        },
+        "totalHpp": {
+          "type": "number",
+          "description": "Total HPP terkunci untuk seluruh item terjual."
+        },
+        "grossProfit": {
+          "type": "number",
+          "description": "Laba kotor transaksi (totalAmount - totalHpp)."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["TUNAI", "QRIS", "TRANSFER", "EWALLET"],
+          "description": "Metode pembayaran yang digunakan pelanggan."
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Catatan transaksi opsional."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["COMPLETED"],
+          "description": "Status final transaksi penjualan untuk menjaga keutuhan snapshot historis."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp server saat transaksi disimpan."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp server saat transaksi diperbarui."
+        }
+      },
+      "required": [
+        "ownerId",
+        "transactionDate",
+        "items",
+        "subtotal",
+        "discount",
+        "totalAmount",
+        "totalHpp",
+        "grossProfit",
+        "paymentMethod",
+        "notes",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExpenseTransaction": {
+      "title": "ExpenseTransaction",
+      "description": "Catatan beban operasional bisnis per kategori.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID pemilik beban usaha."
+        },
+        "transactionDate": {
+          "type": "number",
+          "description": "Tanggal beban dalam epoch milidetik."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["SEWA", "UTILITAS", "GAJI", "PEMASARAN", "KEMASAN", "TRANSPORTASI", "LAINNYA"],
+          "description": "Kategori beban operasional."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Deskripsi singkat pengeluaran."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Nominal beban operasional (> 0)."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["TUNAI", "QRIS", "TRANSFER", "EWALLET"],
+          "description": "Metode pembayaran beban."
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Catatan opsional beban usaha."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp server saat beban dicatat."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp server saat beban diperbarui."
+        }
+      },
+      "required": [
+        "ownerId",
+        "transactionDate",
+        "category",
+        "description",
+        "amount",
+        "paymentMethod",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/profile/{profileId}": {
+      "schema": { "$ref": "#/entities/StoreProfile" },
+      "description": "Dokumen tunggal profil toko pengguna (profileId = 'store')."
+    },
+    "/users/{userId}/ingredients/{ingredientId}": {
+      "schema": { "$ref": "#/entities/Ingredient" },
+      "description": "Master bahan baku terisolasi milik masing-masing pengguna."
+    },
+    "/users/{userId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Katalog produk dan kalkulasi HPP terisolasi milik masing-masing pengguna."
+    },
+    "/users/{userId}/sales/{saleId}": {
+      "schema": { "$ref": "#/entities/SaleTransaction" },
+      "description": "Riwayat transaksi penjualan dengan snapshot HPP terkunci."
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/ExpenseTransaction" },
+      "description": "Riwayat beban operasional usaha."
+    }
+  }
+}
